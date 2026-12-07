@@ -14,8 +14,8 @@ struct ServerSettingsView: View {
             Form {
                 Section {
                     TextField("http://localhost:4000/api", text: $text)
-                        .keyboardType(.URL)
-                        .textInputAutocapitalization(.never)
+                        .keyboard(.url)
+                        .noAutocapitalization()
                         .autocorrectionDisabled()
                 } header: {
                     Text("BFF address")
@@ -30,7 +30,7 @@ struct ServerSettingsView: View {
                 }
             }
             .navigationTitle("Server")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {

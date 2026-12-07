@@ -35,7 +35,8 @@ import Testing
         let report = await outbox.sync(userId: "ana", api: stub.api)
         #expect(report.synced == 2 && report.remaining == 0 && !report.offline)
         #expect(stub.requests.map(\.method) == ["POST", "POST"])
-        #expect(stub.requests.first?.body.contains(#""amount":1"#) == true)
+        let firstBody = stub.requests.first.flatMap { try? JSONSerialization.jsonObject(with: Data($0.body.utf8)) as? [String: Any] }
+        #expect(firstBody?["amount"] as? Double == 1)
         #expect(await outbox.items(for: "bob").count == 1)
     }
 

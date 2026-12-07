@@ -19,6 +19,11 @@ public enum CalendarDay {
     public static func today(calendar: Calendar = .current) -> String {
         string(from: Date(), calendar: calendar)
     }
+
+    public static func monthsAgo(_ months: Int, from date: Date = Date(), calendar: Calendar = .current) -> String {
+        let shifted = calendar.date(byAdding: .month, value: -months, to: date) ?? date
+        return string(from: shifted, calendar: calendar)
+    }
 }
 
 /// A calendar month, identified like the React app's `?month=YYYY-MM`.

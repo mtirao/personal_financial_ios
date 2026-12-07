@@ -6,6 +6,8 @@ import PersonalFinancialKit
 extension Notification.Name {
     /// Expenses changed outside the month screen (sync, Siri / Shortcuts): reload.
     static let expensesDidChange = Notification.Name("expensesDidChange")
+    /// Assets, debts, or valuations changed: reload Overview & Holdings.
+    static let holdingsDidChange = Notification.Name("holdingsDidChange")
 }
 
 /// The offline outbox for the signed-in user: what's waiting, connectivity, and

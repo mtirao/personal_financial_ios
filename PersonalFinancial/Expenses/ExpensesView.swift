@@ -5,10 +5,15 @@ import PersonalFinancialKit
 /// "Add expense" button at the bottom, within thumb reach, for logging on the spot.
 struct ExpensesView: View {
     @Environment(SessionStore.self) private var session
+    @Environment(NavigationCoordinator.self) private var coordinator
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State var model: ExpensesModel
+    var shoppingModel: ShoppingModel
+    var nudgesModel: NudgesModel
     @State private var sync = SyncService.shared
     @State private var quickActions = QuickActionCenter.shared
     @State private var editor: EditorTarget?
+    @State private var linkedShoppingListId: String?
     @State private var pendingDelete: Expense?
     @State private var actionError: String?
 
@@ -19,13 +24,65 @@ struct ExpensesView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section {
+        List {
+            Section {
+                VStack(spacing: 10) {
                     MonthSwitcher(model: model)
-                        .listRowInsets(EdgeInsets())
-                        .listRowBackground(Color.clear)
+                    #if os(iOS)
+                    if horizontalSizeClass == .compact {
+                        NavigationLink {
+                            ShoppingView(model: shoppingModel)
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "cart.fill")
+                                    .foregroundStyle(Color.brand)
+                                Text("Shopping lists, stores & price compare")
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(.primary)
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                            }
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 10)
+                            .background(Color.secondarySystemBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+
+                        NavigationLink {
+                            NudgesView(model: nudgesModel)
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "bell.badge.fill")
+                                    .foregroundStyle(Color.brandSky)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text("Behavioral nudges & savings goal")
+                                        .font(.subheadline.weight(.medium))
+                                        .foregroundStyle(.primary)
+                                    if let stats = nudgesModel.dashboard?.stats, stats.rescuedCashTotal > 0 {
+                                        Text("Rescued \(stats.rescuedCashTotal.money(stats.currency))")
+                                            .font(.caption)
+                                            .foregroundStyle(Color.brand)
+                                    }
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                            }
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 10)
+                            .background(Color.secondarySystemBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    #endif
+                    InvestorProfileBanner()
                 }
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+            }
 
                 if !sync.isOnline || model.isOffline || session.isOfflineSession {
                     Section {
@@ -89,12 +146,24 @@ struct ExpensesView: View {
                         ForEach(stats.days) { day in
                             Section {
                                 ForEach(day.expenses) { expense in
-                                    Button { editor = .edit(expense) } label: {
+                                    Button {
+                                        if PendingExpense.id(fromExpenseId: expense.id) != nil {
+                                            editor = .edit(expense)
+                                        } else {
+                                            coordinator.requireInvestorProfile(session: session, allowOfflineBypass: true) {
+                                                editor = .edit(expense)
+                                            }
+                                        }
+                                    } label: {
                                         ExpenseRow(expense: expense, fx: model.fx, pending: sync.pendingItem(forExpenseId: expense.id))
                                     }
                                     .buttonStyle(.plain)
                                     .swipeActions {
                                         Button("Delete", systemImage: "trash", role: .destructive) { pendingDelete = expense }
+                                        if let listId = expense.shoppingListId {
+                                            Button("List", systemImage: "cart") { linkedShoppingListId = listId }
+                                                .tint(.brand)
+                                        }
                                     }
                                 }
                             } header: {
@@ -127,9 +196,9 @@ struct ExpensesView: View {
                 // room so the floating button never covers the last row
                 Color.clear.frame(height: 72).listRowBackground(Color.clear)
             }
-            .listStyle(.insetGrouped)
+            .insetGroupedList()
             .navigationTitle("Expenses")
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { AccountMenu() } }
+            .toolbar { ToolbarItem(placement: .trailingAction) { AccountMenu() } }
             .refreshable {
                 await sync.syncNow()
                 await model.load()
@@ -145,6 +214,9 @@ struct ExpensesView: View {
             .sheet(item: $editor) { target in
                 ExpenseEditorView(model: model, editing: target.expense)
             }
+            .navigationDestination(item: $linkedShoppingListId) { listId in
+                ShoppingListDetailView(model: shoppingModel, listId: listId)
+            }
             .confirmationDialog("Delete this expense?", isPresented: deleteDialogShown, titleVisibility: .visible, presenting: pendingDelete) { expense in
                 Button("Delete", role: .destructive) { delete(expense) }
             } message: { expense in
@@ -153,12 +225,13 @@ struct ExpensesView: View {
             .alert("Couldn’t complete that", isPresented: actionErrorShown) {
                 Button("OK", role: .cancel) {}
             } message: { Text(actionError ?? "") }
-        }
     }
 
     private var addButton: some View {
         Button {
-            editor = .add
+            coordinator.requireInvestorProfile(session: session, allowOfflineBypass: true) {
+                editor = .add
+            }
         } label: {
             Label("Add expense", systemImage: "plus")
         }
@@ -199,7 +272,9 @@ struct ExpensesView: View {
     private func openRequestedAction() {
         guard quickActions.pending == .addExpense else { return }
         quickActions.pending = nil
-        editor = .add
+        coordinator.requireInvestorProfile(session: session, allowOfflineBypass: true) {
+            editor = .add
+        }
     }
 
     private var deleteDialogShown: Binding<Bool> {
@@ -255,53 +330,5 @@ struct MonthSwitcher: View {
             }
         }
         .padding(.bottom, model.isCurrentMonth ? 0 : 18)
-    }
-}
-
-/// Account menu: who's signed in, base currency ("Show in"), sign out.
-struct AccountMenu: View {
-    @Environment(SessionStore.self) private var session
-    @State private var error: String?
-
-    var body: some View {
-        Menu {
-            Section(session.displayName) {
-                Picker("Show in", selection: currencyBinding) {
-                    ForEach(supportedCurrencies, id: \.self) { Text($0).tag($0) }
-                }
-                .pickerStyle(.menu)
-            }
-            Button("Sign out", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
-                Task { await session.logout() }
-            }
-        } label: {
-            Text(initials)
-                .font(.caption.weight(.bold))
-                .foregroundStyle(.white)
-                .frame(width: 32, height: 32)
-                .background(.brandGradient, in: Circle())
-        }
-        .accessibilityLabel("Account: \(session.displayName)")
-        .accessibilityIdentifier("account.menu")
-        .alert("Couldn’t change the currency", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: { Text(error ?? "") }
-    }
-
-    private var initials: String {
-        session.displayName.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined().uppercased()
-    }
-
-    private var currencyBinding: Binding<String> {
-        Binding(
-            get: { session.preferences.baseCurrency },
-            set: { code in
-                Task {
-                    do { try await session.setBaseCurrency(code) } catch {
-                        self.error = (error as? APIError)?.errorDescription ?? error.localizedDescription
-                    }
-                }
-            }
-        )
     }
 }

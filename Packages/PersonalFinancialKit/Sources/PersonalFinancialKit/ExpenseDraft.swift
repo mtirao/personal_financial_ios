@@ -7,22 +7,37 @@ public struct ExpenseDraft: Equatable, Sendable {
     public var currency: String
     public var category: ExpenseCategory
     public var date: Date
+    public var includeTime: Bool
+    public var time: Date
     public var description: String
 
-    public init(amountText: String = "", currency: String, category: ExpenseCategory, date: Date = Date(), description: String = "") {
+    public init(
+        amountText: String = "",
+        currency: String,
+        category: ExpenseCategory,
+        date: Date = Date(),
+        includeTime: Bool = false,
+        time: Date = Date(),
+        description: String = ""
+    ) {
         self.amountText = amountText
         self.currency = currency
         self.category = category
         self.date = date
+        self.includeTime = includeTime
+        self.time = time
         self.description = description
     }
 
     public init(expense: Expense, locale: Locale = .current) {
+        let parsedTime = expense.spentTime.flatMap { ExpenseDraft.parseTime($0) }
         self.init(
             amountText: ExpenseDraft.format(expense.amount, locale: locale),
             currency: expense.currency,
             category: expense.category,
             date: CalendarDay.date(from: expense.date) ?? Date(),
+            includeTime: parsedTime != nil,
+            time: parsedTime ?? Date(),
             description: expense.description ?? ""
         )
     }
@@ -46,8 +61,21 @@ public struct ExpenseDraft: Equatable, Sendable {
         if text.count > 120 { errors[.description] = "Keep it under 120 characters" }
 
         guard errors.isEmpty, let amount else { return .failure(ValidationErrors(fields: errors)) }
-        return .success(ExpenseInput(date: day, amount: amount, currency: currency, category: category,
+        let spentTime = includeTime ? ExpenseDraft.formatTime(time, calendar: calendar) : nil
+        return .success(ExpenseInput(date: day, spentTime: spentTime, amount: amount, currency: currency, category: category,
                                      description: text.isEmpty ? nil : text))
+    }
+
+    public static func formatTime(_ date: Date, calendar: Calendar = .current) -> String {
+        let comps = calendar.dateComponents([.hour, .minute], from: date)
+        return String(format: "%02d:%02d", comps.hour ?? 0, comps.minute ?? 0)
+    }
+
+    public static func parseTime(_ hm: String, calendar: Calendar = .current) -> Date? {
+        let parts = hm.split(separator: ":")
+        guard parts.count == 2, let h = Int(parts[0]), let m = Int(parts[1]),
+              (0...23).contains(h), (0...59).contains(m) else { return nil }
+        return calendar.date(bySettingHour: h, minute: m, second: 0, of: Date())
     }
 
     /// Accepts the locale's decimal separator ("12,50" in es/de/fr…) and also a dot

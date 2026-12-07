@@ -37,7 +37,7 @@ struct ExpenseEditorView: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle(editing == nil ? "Add an expense" : "Edit expense")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -72,7 +72,7 @@ struct ExpenseEditorView: View {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 TextField("0.00", text: $draft.amountText)
                     .font(.system(size: 44, weight: .semibold, design: .rounded))
-                    .keyboardType(.decimalPad)
+                    .keyboard(.decimal)
                     .focused($amountFocused)
                     .monospacedDigit()
                     .accessibilityLabel("Amount")
@@ -111,7 +111,7 @@ struct ExpenseEditorView: View {
                         }
                         .frame(maxWidth: .infinity, minHeight: 64)
                         .foregroundStyle(selected ? Color.brand : Color.primary)
-                        .background(selected ? Color.brand.opacity(0.12) : Color(.secondarySystemBackground),
+                        .background(selected ? Color.brand.opacity(0.12) : Color.secondarySystemBackground,
                                     in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                         .overlay {
                             RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -135,10 +135,19 @@ struct ExpenseEditorView: View {
                 if let error = errors[.date] { fieldError(error) }
             }
             VStack(alignment: .leading, spacing: 6) {
+                Toggle("Include time of day", isOn: $draft.includeTime)
+                    .font(.subheadline.weight(.medium))
+                    .tint(.brand)
+                if draft.includeTime {
+                    DatePicker("Time", selection: $draft.time, displayedComponents: .hourAndMinute)
+                        .font(.subheadline)
+                }
+            }
+            VStack(alignment: .leading, spacing: 6) {
                 TextField("Description (optional) — e.g. Weekly groceries", text: $draft.description)
                     .padding(.horizontal, 14)
                     .frame(minHeight: 48)
-                    .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .background(Color.secondarySystemBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .submitLabel(.done)
                     .onSubmit(save)
                     .accessibilityIdentifier("editor.description")
@@ -171,7 +180,13 @@ struct ExpenseEditorView: View {
             let currency = supportedCurrencies.contains(lastCurrency) ? lastCurrency : session.preferences.baseCurrency
             // Browsing a past month: default to its last day (like the web app).
             let date = model.isCurrentMonth ? Date() : (CalendarDay.date(from: model.month.lastDay) ?? Date())
-            draft = ExpenseDraft(currency: currency, category: ExpenseCategory(rawValue: lastCategory) ?? .groceries, date: date)
+            draft = ExpenseDraft(
+                currency: currency,
+                category: ExpenseCategory(rawValue: lastCategory) ?? .groceries,
+                date: date,
+                includeTime: model.isCurrentMonth,
+                time: Date()
+            )
             amountFocused = true
         }
     }

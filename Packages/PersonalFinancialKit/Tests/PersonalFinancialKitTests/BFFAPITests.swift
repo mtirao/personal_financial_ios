@@ -23,7 +23,7 @@ final class StubProtocol: URLProtocol, @unchecked Sendable {
         else if let stream = request.httpBodyStream {
             stream.open(); defer { stream.close() }
             var data = Data(); var buffer = [UInt8](repeating: 0, count: 4096)
-            while stream.hasBytesAvailable { let n = stream.read(&buffer, maxLength: buffer.count); if n <= 0 { break }; data.append(buffer, count: n) }
+            while true { let n = stream.read(&buffer, maxLength: buffer.count); if n <= 0 { break }; data.append(buffer, count: n) }
             body = String(decoding: data, as: UTF8.self)
         }
         let handler = Self.lock.withLock { () -> Handler? in
@@ -99,7 +99,8 @@ struct Stub {
         stub.respond({ req in
             switch (req.httpMethod, req.url!.path) {
             case ("GET", "/api/expenses"): (200, "[\(expense)]")
-            case ("POST", "/api/expenses"), ("PATCH", "/api/expenses/e1"): (201, expense)
+            case ("POST", "/api/expenses"): (201, expense)
+            case ("PUT", "/api/expenses/e1"): (200, expense)
             case ("DELETE", "/api/expenses/e1"): (204, "")
             default: (404, "{}")
             }
@@ -116,9 +117,10 @@ struct Stub {
         #expect(body?["category"] as? String == "transportation")
 
         _ = try await api.updateExpense(id: "e1", ExpenseInput(date: "2026-12-02", amount: 1, currency: "USD", category: .other, description: nil))
-        #expect(stub.requests.last?.method == "PATCH")
-        // clearing must send an explicit null (a missing key would keep the old value)
-        #expect(stub.requests.last?.body.contains(#""description":null"#) == true)
+        // PUT replaces every field: leaving description out stores null (clears it)
+        #expect(stub.requests.last?.method == "PUT")
+        let updated = try JSONSerialization.jsonObject(with: Data(stub.requests.last!.body.utf8)) as? [String: Any]
+        #expect(updated?["description"] == nil || updated?["description"] is NSNull)
         try await api.deleteExpense(id: "e1")
         #expect(stub.requests.last?.method == "DELETE")
     }
@@ -132,6 +134,47 @@ struct Stub {
             #expect(error.status == 422)
             #expect(error.fields["amount"] == "Use at most 2 decimal places")
         } catch { Issue.record("unexpected \(error)") }
+    }
+
+    @Test func investorProfileGateIsRecognized() async {
+        stub.respond({ _ in (403, #"{"errorCode":"INVESTOR_PROFILE_EXPIRED","errorMessage":"Your investor profile is more than a year old: review it before adding information.","errorDetails":{"reviewDueAt":"2026-12-05T15:59:02Z"}}"#) })
+        do {
+            _ = try await api.createExpense(ExpenseInput(date: "2026-12-02", amount: 1, currency: "USD", category: .other, description: nil))
+            Issue.record("expected an error")
+        } catch let error as APIError {
+            #expect(error.isInvestorProfileRequired)
+            #expect(error.message.contains("more than a year old"))
+        } catch { Issue.record("unexpected \(error)") }
+    }
+
+    /// The spec documents e.g. 404 on PUT /expenses/{id} without a body; the server's
+    /// envelope must still come through.
+    @Test func errorEnvelopeForStatusesDocumentedWithoutBody() async {
+        stub.respond({ _ in (404, #"{"errorCode":"EXPENSE_NOT_FOUND","errorMessage":"No expense with this id.","errorDetails":null}"#) })
+        do {
+            _ = try await api.updateExpense(id: "00000000-0000-0000-0000-000000000000", ExpenseInput(date: "2026-12-02", amount: 1, currency: "USD", category: .other, description: nil))
+            Issue.record("expected an error")
+        } catch let error as APIError {
+            #expect(error == APIError(status: 404, code: "EXPENSE_NOT_FOUND", message: "No expense with this id."))
+        } catch { Issue.record("unexpected \(error)") }
+    }
+
+    @Test func unexpectedBodyIsADecodingFailure() async {
+        stub.respond({ _ in (200, #"{"not":"a list"}"#) })
+        do {
+            _ = try await api.expenses(from: "2026-12-01", to: "2026-12-31")
+            Issue.record("expected an error")
+        } catch let error as APIError {
+            #expect(error.code == "DECODING_FAILED")
+            #expect(!error.isNetworkFailure)
+        } catch { Issue.record("unexpected \(error)") }
+    }
+
+    @Test func moneyRoundTripsExactly() {
+        for text in ["0.1", "12.1", "19.99", "1000000.01", "0"] {
+            let value = Decimal(string: text)!
+            #expect(Decimal(apiNumber: value.apiNumber) == value)
+        }
     }
 
     @Test func unreachableServer() async {

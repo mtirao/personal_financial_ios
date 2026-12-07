@@ -2,7 +2,9 @@ import SwiftUI
 
 @main
 struct PersonalFinancialApp: App {
-    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    #if os(iOS)
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate   // Home Screen quick actions
+    #endif
     @Environment(\.scenePhase) private var scenePhase
     @State private var session: SessionStore
 
@@ -34,9 +36,22 @@ struct PersonalFinancialApp: App {
                 .environment(session)
                 .tint(.brand)
                 .preferredColorScheme(Self.forcedColorScheme)
+                #if os(macOS)
+                .frame(minWidth: 960, minHeight: 640)
+                #endif
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active { Task { await SyncService.shared.syncNow() } }
                 }
+        }
+        #if os(macOS)
+        .defaultSize(width: 1120, height: 760)
+        #endif
+        .commands {
+            // File ▸ New Expense (⌘N) on the Mac, and on iPad with a keyboard.
+            CommandGroup(replacing: .newItem) {
+                Button("New Expense") { QuickActionCenter.shared.pending = .addExpense }
+                    .keyboardShortcut("n")
+            }
         }
     }
 }

@@ -15,8 +15,8 @@ struct RootView: View {
                 LoginView()
                     .transition(.opacity)
             case .signedIn(let user):
-                // .id: a new user gets a fresh model (no previous user's data).
-                ExpensesView(model: ExpensesModel(session: session))
+                // .id: a new user gets fresh models (no previous user's data).
+                MainShellView(session: session)
                     .id(user.id)
                     .transition(.opacity)
             }

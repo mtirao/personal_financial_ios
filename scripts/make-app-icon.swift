@@ -1,14 +1,37 @@
 // Draws the 1024×1024 app icon (emerald→sky gradient, white trend line — the
-// web app's logo). Run: swift scripts/make-app-icon.swift <output.png>
+// web app's logo).
+//   swift scripts/make-app-icon.swift <output.png>         iOS: full-bleed square (the system masks it)
+//   swift scripts/make-app-icon.swift --mac <output.png>   macOS: rounded square on the 824-pt grid,
+//                                                          transparent margin and a soft shadow
 import CoreGraphics
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
+var arguments = Array(CommandLine.arguments.dropFirst())
+let mac = arguments.first == "--mac"
+if mac { arguments.removeFirst() }
+
 let size = 1024
 let space = CGColorSpace(name: CGColorSpace.sRGB)!
 let ctx = CGContext(data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: 0, space: space,
-                    bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+                    bitmapInfo: (mac ? CGImageAlphaInfo.premultipliedLast : CGImageAlphaInfo.noneSkipLast).rawValue)!
+if mac {
+    // Apple's macOS icon grid: 824×824 body centred in 1024, ~185 corner radius, drop shadow.
+    let body = CGRect(x: 100, y: 100, width: 824, height: 824)
+    let shape = CGPath(roundedRect: body, cornerWidth: 185, cornerHeight: 185, transform: nil)
+    ctx.saveGState()
+    ctx.setShadow(offset: CGSize(width: 0, height: -10), blur: 28, color: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.3))
+    ctx.addPath(shape)
+    ctx.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1))
+    ctx.fillPath()
+    ctx.restoreGState()
+    ctx.addPath(shape)
+    ctx.clip()
+    // draw the iOS artwork scaled into the body
+    ctx.translateBy(x: 100, y: 100)
+    ctx.scaleBy(x: 824 / 1024, y: 824 / 1024)
+}
 let colors = [CGColor(srgbRed: 16 / 255, green: 185 / 255, blue: 129 / 255, alpha: 1),
               CGColor(srgbRed: 14 / 255, green: 165 / 255, blue: 233 / 255, alpha: 1)] as CFArray
 let gradient = CGGradient(colorsSpace: space, colors: colors, locations: [0, 1])!
@@ -30,7 +53,7 @@ ctx.addLine(to: CGPoint(x: 825, y: 560))
 ctx.closePath()
 ctx.fillPath()
 
-let url = URL(fileURLWithPath: CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "AppIcon.png")
+let url = URL(fileURLWithPath: arguments.first ?? "AppIcon.png")
 let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil)!
 CGImageDestinationAddImage(dest, ctx.makeImage()!, nil)
 precondition(CGImageDestinationFinalize(dest), "could not write \(url.path)")

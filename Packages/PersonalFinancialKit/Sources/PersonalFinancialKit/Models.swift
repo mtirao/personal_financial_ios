@@ -1,7 +1,6 @@
 import Foundation
 
-/// The signed-in user as the app knows it (mapped from the BFF's session user,
-/// which is the JWT claims plus the name typed at login).
+/// The signed-in user as the app knows it (mapped from the backend's `{ id, username }`).
 public struct User: Codable, Equatable, Sendable {
     public let id: String
     public let email: String
@@ -26,14 +25,61 @@ public struct LoginCredentials: Encodable, Sendable {
     }
 }
 
-/// wanaka_profiles profile (empty strings = not set).
+/// The user's profile — every field served by `/profile` (empty strings = not set).
 public struct Profile: Codable, Equatable, Sendable {
     public var firstname: String
     public var lastname: String
     public var email: String
+    public var cellphone: String
+    public var phone: String
+    public var gender: String
+    public var address: String
+    public var city: String
+
+    public init(
+        firstname: String = "",
+        lastname: String = "",
+        email: String = "",
+        cellphone: String = "",
+        phone: String = "",
+        gender: String = "",
+        address: String = "",
+        city: String = ""
+    ) {
+        self.firstname = firstname
+        self.lastname = lastname
+        self.email = email
+        self.cellphone = cellphone
+        self.phone = phone
+        self.gender = gender
+        self.address = address
+        self.city = city
+    }
 
     public var fullName: String {
         [firstname, lastname].filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
+    public static func displayName(profile: Profile?, fallback: String) -> String {
+        let full = profile?.fullName.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return full.isEmpty ? fallback : full
+    }
+
+    public static func initials(of name: String) -> String {
+        name.split(whereSeparator: \.isWhitespace)
+            .prefix(2)
+            .compactMap(\.first)
+            .map(String.init)
+            .joined()
+            .uppercased()
+    }
+}
+
+public struct FieldValidationErrors<Field: Hashable & Sendable>: Error, Equatable, Sendable {
+    public let fields: [Field: String]
+
+    public init(fields: [Field: String]) {
+        self.fields = fields
     }
 }
 
@@ -41,21 +87,27 @@ public struct Expense: Codable, Identifiable, Equatable, Hashable, Sendable {
     public let id: String
     /// Calendar day the money was spent, `YYYY-MM-DD` (local, no time zone).
     public var date: String
+    /// Optional local 24-hour time (`HH:MM`) used for behavioral nudge analysis.
+    public var spentTime: String?
     public var amount: Decimal
     public var currency: String
     public var category: ExpenseCategory
     public var description: String?
+    /// Present when this expense was created by completing a shopping list.
+    public var shoppingListId: String?
     public let createdAt: String
     public let updatedAt: String
 
-    public init(id: String, date: String, amount: Decimal, currency: String, category: ExpenseCategory,
-                description: String?, createdAt: String, updatedAt: String) {
+    public init(id: String, date: String, spentTime: String? = nil, amount: Decimal, currency: String, category: ExpenseCategory,
+                description: String?, shoppingListId: String? = nil, createdAt: String, updatedAt: String) {
         self.id = id
         self.date = date
+        self.spentTime = spentTime
         self.amount = amount
         self.currency = currency
         self.category = category
         self.description = description
+        self.shoppingListId = shoppingListId
         self.createdAt = createdAt
         self.updatedAt = updatedAt
     }
@@ -64,27 +116,28 @@ public struct Expense: Codable, Identifiable, Equatable, Hashable, Sendable {
 /// Body for creating or updating (PATCH with every field) an expense.
 public struct ExpenseInput: Codable, Equatable, Sendable {
     public var date: String
+    public var spentTime: String?
     public var amount: Decimal
     public var currency: String
     public var category: ExpenseCategory
     public var description: String?
 
-    public init(date: String, amount: Decimal, currency: String, category: ExpenseCategory, description: String?) {
+    public init(date: String, spentTime: String? = nil, amount: Decimal, currency: String, category: ExpenseCategory, description: String?) {
         self.date = date
+        self.spentTime = spentTime
         self.amount = amount
         self.currency = currency
         self.category = category
         self.description = description
     }
 
-    private enum CodingKeys: String, CodingKey { case date, amount, currency, category, description }
+    private enum CodingKeys: String, CodingKey { case date, spentTime, amount, currency, category, description }
 
-    /// `description` is always sent — `null` when empty. The update is a PATCH, where a
-    /// missing key means "keep the stored value", so omitting nil (JSONEncoder's default
-    /// for optionals) would make clearing a description impossible.
+    /// `description` and `spentTime` are always sent — `null` when empty.
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(date, forKey: .date)
+        try container.encode(spentTime, forKey: .spentTime)
         try container.encode(amount, forKey: .amount)
         try container.encode(currency, forKey: .currency)
         try container.encode(category, forKey: .category)

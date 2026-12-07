@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import PersonalFinancialKit
+import WanakaAPI
 
 @Suite struct ErrorParsingTests {
     @Test func bffEnvelope() {
@@ -25,12 +26,12 @@ import Testing
 
 @Suite struct UserMappingTests {
     @Test func claimsUserWithEmailLogin() {
-        let u = BFFUser(id: "user-1", sub: "user-1", username: "ana@example.com", email: nil, name: nil).toUser()
+        let u = Components.Schemas.UserDTO(id: "user-1", username: "ana@example.com").toUser()
         #expect(u == User(id: "user-1", email: "ana@example.com", name: "ana"))
     }
 
-    @Test func plainUsernameAndSubFallback() {
-        let u = BFFUser(id: nil, sub: "tenant-9", username: "marcos", email: nil, name: nil).toUser()
+    @Test func plainUsername() {
+        let u = Components.Schemas.UserDTO(id: "tenant-9", username: "marcos").toUser()
         #expect(u == User(id: "tenant-9", email: "", name: "marcos"))
     }
 }

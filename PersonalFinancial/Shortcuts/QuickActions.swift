@@ -1,7 +1,10 @@
 import Observation
+#if os(iOS)
 import UIKit
+#endif
 
-/// Requests coming from outside the UI (Home Screen quick action, App Intents)
+/// Requests coming from outside the UI (Home Screen quick action, App Intents, the
+/// New Expense menu command)
 /// that the visible screen should act on.
 @MainActor @Observable
 final class QuickActionCenter {
@@ -14,12 +17,16 @@ final class QuickActionCenter {
 
     static let addExpenseShortcutType = "com.mtirao.PersonalFinancial.addExpense"
 
+    #if os(iOS)
     func handle(_ item: UIApplicationShortcutItem) -> Bool {
         guard item.type == Self.addExpenseShortcutType else { return false }
         pending = .addExpense
         return true
     }
+    #endif
 }
+
+#if os(iOS)
 
 /// Home Screen quick actions arrive through UIKit: at launch in the scene's
 /// connection options, while running in the scene delegate.
@@ -38,3 +45,4 @@ final class SceneDelegate: NSObject, UIWindowSceneDelegate {
         QuickActionCenter.shared.handle(shortcutItem)
     }
 }
+#endif

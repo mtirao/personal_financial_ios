@@ -53,10 +53,15 @@ final class ScreensUITests: XCTestCase {
         password.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 5) + (env["PF_PASSWORD"] ?? "s"))
         app.buttons["login.signIn"].tap()
 
+        // --- Overview & switch to Expenses
+        XCTAssertTrue(app.buttons["account.menu"].waitForExistence(timeout: 15))
+        dismissSavePasswordPrompt()
+        shot("overview")
+        openExpensesTab()
+
         // --- Expenses month
         let add = app.buttons["expenses.add"]
         XCTAssertTrue(add.waitForExistence(timeout: 15))
-        dismissSavePasswordPrompt()
         XCTAssertTrue(element(containing: "Spent so far").waitForExistence(timeout: 10))
         shot("expenses-month")
 
@@ -143,7 +148,9 @@ final class ScreensUITests: XCTestCase {
         // "offline": nothing listens on this port
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-serverURL", "http://localhost:4099/api"]
         app.launch()
-        XCTAssertTrue(element(containing: "You’re offline").waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["account.menu"].waitForExistence(timeout: 20))
+        openExpensesTab()
+        XCTAssertTrue(element(containing: "You’re offline").waitForExistence(timeout: 10))
         shot("offline-month")
 
         app.buttons["expenses.add"].tap()
@@ -161,6 +168,8 @@ final class ScreensUITests: XCTestCase {
         // back online: the cookie session is restored and the outbox is sent
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-serverURL", env["PF_SERVER_URL"] ?? "http://localhost:4000/api"]
         app.launch()
+        XCTAssertTrue(app.buttons["account.menu"].waitForExistence(timeout: 20))
+        openExpensesTab()
         XCTAssertTrue(app.buttons["expenses.add"].waitForExistence(timeout: 20))
         XCTAssertTrue(inList("Subway coffee", timeout: 20))
         XCTAssertTrue(element(containing: "Waiting to sync").waitForNonExistence(timeout: 15))
@@ -220,8 +229,19 @@ final class ScreensUITests: XCTestCase {
         password.tap()
         password.typeText(env["PF_PASSWORD"] ?? "s")
         app.buttons["login.signIn"].tap()
-        XCTAssertTrue(app.buttons["expenses.add"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["account.menu"].waitForExistence(timeout: 15))
         dismissSavePasswordPrompt()
+        openExpensesTab()
+        XCTAssertTrue(app.buttons["expenses.add"].waitForExistence(timeout: 15))
+    }
+
+    private func openExpensesTab() {
+        let tab = app.tabBars.buttons["Expenses"]
+        if tab.waitForExistence(timeout: 5) {
+            tab.tap()
+        } else if app.buttons["Expenses"].waitForExistence(timeout: 5) {
+            app.buttons["Expenses"].tap()
+        }
     }
 
     /// iOS offers to save the password after a sign-in (the fields are tagged

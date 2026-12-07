@@ -53,8 +53,17 @@ struct ExpenseRow: View {
                           systemImage: pending.isRejected ? "exclamationmark.icloud" : "clock.arrow.circlepath")
                         .font(.caption.weight(.medium))
                         .foregroundStyle(pending.isRejected ? Color.red : Color.orange)
-                } else if expense.description != nil {
-                    Text(expense.category.label).font(.subheadline).foregroundStyle(.secondary)
+                } else if expense.description != nil || expense.shoppingListId != nil {
+                    HStack(spacing: 6) {
+                        if expense.description != nil {
+                            Text(expense.category.label).font(.subheadline).foregroundStyle(.secondary)
+                        }
+                        if expense.shoppingListId != nil {
+                            Label("Shopping list", systemImage: "cart")
+                                .font(.caption2.weight(.medium))
+                                .foregroundStyle(Color.brand)
+                        }
+                    }
                 }
             }
             Spacer()

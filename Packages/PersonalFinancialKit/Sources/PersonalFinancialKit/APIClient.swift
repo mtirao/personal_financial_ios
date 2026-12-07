@@ -1,10 +1,14 @@
 import Foundation
+import HTTPTypes
+import OpenAPIRuntime
+import OpenAPIURLSession
+import WanakaAPI
 
-/// An error from the BFF, normalized like the React app's `ApiError`.
+/// An error from the backend, normalized like the React app's `ApiError`.
 ///
-/// The BFF answers `{ error, message }`; responses passed through from the wanaka
-/// services use `{ errorCode, errorMessage, errorDetails }`, where 422
-/// `VALIDATION_FAILED` carries `errorDetails.fields = { field: message }`.
+/// Every backend error is `{ errorCode, errorMessage, errorDetails }`, where 422
+/// `VALIDATION_FAILED` carries `errorDetails.fields = { field: message }`. (`{ error, message }`
+/// is still read, for proxies and older servers.)
 public struct APIError: Error, LocalizedError, Equatable, Sendable {
     /// HTTP status; `nil` when the server couldn't be reached.
     public let status: Int?
@@ -30,70 +34,65 @@ public struct APIError: Error, LocalizedError, Equatable, Sendable {
     /// The server couldn't be reached (offline, DNS, refused, timed out) — the request
     /// may not have arrived, or arrived but the response was lost.
     public var isNetworkFailure: Bool { status == nil && code != "DECODING_FAILED" }
+
+    /// Recording information was refused because the investor profile is missing or
+    /// more than a year old (403 INVESTOR_PROFILE_REQUIRED / INVESTOR_PROFILE_EXPIRED).
+    public var isInvestorProfileRequired: Bool {
+        status == 403 && (code == "INVESTOR_PROFILE_REQUIRED" || code == "INVESTOR_PROFILE_EXPIRED")
+    }
+
+    static let network = APIError(status: nil, message: "Can't reach the server. Check your connection and try again.")
+    static let decoding = APIError(status: nil, code: "DECODING_FAILED", message: "The server sent an unexpected response.")
 }
 
-/// Thin JSON client for wanaka_bff. Authentication is the BFF's httpOnly
-/// `wanaka_session` cookie, kept by the session's `HTTPCookieStorage` — the app
-/// never sees or stores a token.
+/// Connection to the backend (wanaka_personal_financial). `api` is the client generated
+/// from its OpenAPI spec (target WanakaAPI); use it through `call`, which turns every failure
+/// into an `APIError`.
+///
+/// Authentication is the backend's httpOnly `wanaka_session` cookie, kept by the session's
+/// `HTTPCookieStorage` — the app never sees or stores a token.
 public final class APIClient: Sendable {
     public let baseURL: URL
-    private let session: URLSession
+    public let api: WanakaAPI.Client
 
-    /// - Parameter baseURL: the BFF API root, e.g. `http://localhost:4000/api`.
-    public init(baseURL: URL, session: URLSession = .shared) {
+    /// Shared cookie storage (the default configuration's) and a 15-second request timeout.
+    public static let defaultSession: URLSession = {
+        let configuration = URLSessionConfiguration.default
+        configuration.timeoutIntervalForRequest = 15
+        return URLSession(configuration: configuration)
+    }()
+
+    /// - Parameter baseURL: the API root, e.g. `http://localhost:4000/api`.
+    public init(baseURL: URL, session: URLSession = APIClient.defaultSession) {
         self.baseURL = baseURL
-        self.session = session
+        api = WanakaAPI.Client(
+            serverURL: baseURL,
+            transport: URLSessionTransport(configuration: .init(session: session)),
+            middlewares: [ErrorEnvelopeMiddleware()]
+        )
     }
 
-    public func get<T: Decodable>(_ path: String, query: [URLQueryItem] = []) async throws -> T {
-        try decode(try await send("GET", path, query: query, body: Optional<Empty>.none))
-    }
-
-    public func send<T: Decodable, B: Encodable>(_ method: String, _ path: String, body: B) async throws -> T {
-        try decode(try await send(method, path, query: [], body: body))
-    }
-
-    /// For endpoints whose body we don't need (204, or a response we ignore).
-    public func sendIgnoringBody<B: Encodable>(_ method: String, _ path: String, body: B?) async throws {
-        _ = try await send(method, path, query: [], body: body)
-    }
-
-    // MARK: - Internals
-
-    private struct Empty: Codable {}
-
-    private func send<B: Encodable>(_ method: String, _ path: String, query: [URLQueryItem], body: B?) async throws -> Data {
-        var components = URLComponents(url: baseURL.appending(path: path), resolvingAgainstBaseURL: false)!
-        if !query.isEmpty { components.queryItems = query }
-        var request = URLRequest(url: components.url!)
-        request.httpMethod = method
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.timeoutInterval = 15
-        if let body {
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.httpBody = try JSONEncoder().encode(body)
-        }
-
-        let data: Data
-        let response: URLResponse
+    /// Runs generated-client calls; every failure comes out as an `APIError`:
+    /// an error response (any non-2xx) → its envelope, no response → `isNetworkFailure`,
+    /// anything else (undecodable body, unexpected status) → `DECODING_FAILED`.
+    public func call<T: Sendable>(_ operation: (WanakaAPI.Client) async throws -> T) async throws -> T {
         do {
-            (data, response) = try await session.data(for: request)
+            return try await operation(api)
+        } catch let error as APIError {
+            throw error
+        } catch let error as ClientError {
+            if let apiError = error.underlyingError as? APIError { throw apiError }
+            if error.underlyingError is CancellationError { throw CancellationError() }
+            throw error.response == nil ? APIError.network : APIError.decoding
+        } catch is CancellationError {
+            throw CancellationError()
         } catch {
-            throw APIError(status: nil, message: "Can't reach the server. Check your connection and try again.")
-        }
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard (200..<300).contains(status) else { throw Self.error(status: status, body: data) }
-        return data
-    }
-
-    private func decode<T: Decodable>(_ data: Data) throws -> T {
-        do {
-            return try JSONDecoder().decode(T.self, from: data)
-        } catch {
-            throw APIError(status: nil, code: "DECODING_FAILED", message: "The server sent an unexpected response.")
+            // e.g. a throwing `.ok` accessor on a documented-but-unexpected success status
+            throw APIError.decoding
         }
     }
 
+    /// The `APIError` for an error response.
     static func error(status: Int, body: Data) -> APIError {
         struct Envelope: Decodable {
             struct Details: Decodable { let fields: [String: String]? }
@@ -112,4 +111,35 @@ public final class APIClient: Sendable {
             fields: envelope?.errorDetails?.fields ?? [:]
         )
     }
+}
+
+/// Turns every non-2xx response into an `APIError` from its JSON envelope, whatever the spec
+/// documents for that status (many error statuses are documented without a body).
+struct ErrorEnvelopeMiddleware: ClientMiddleware {
+    func intercept(
+        _ request: HTTPRequest,
+        body: HTTPBody?,
+        baseURL: URL,
+        operationID: String,
+        next: @Sendable (HTTPRequest, HTTPBody?, URL) async throws -> (HTTPResponse, HTTPBody?)
+    ) async throws -> (HTTPResponse, HTTPBody?) {
+        let (response, responseBody) = try await next(request, body, baseURL)
+        guard !(200..<300).contains(response.status.code) else { return (response, responseBody) }
+        var data = Data()
+        if let responseBody { data = (try? await Data(collecting: responseBody, upTo: 1 << 20)) ?? Data() }
+        throw APIClient.error(status: response.status.code, body: data)
+    }
+}
+
+// MARK: - Money
+
+/// The spec types amounts as JSON numbers (`Double` in the generated code); the app keeps
+/// money as `Decimal`. Amounts have at most 2 decimals, so going through the shortest
+/// round-tripping text of the `Double` ("12.1", not 12.0999…) is exact.
+extension Decimal {
+    init(apiNumber value: Double) {
+        self = Decimal(string: String(value), locale: Locale(identifier: "en_US_POSIX")) ?? Decimal(value)
+    }
+
+    var apiNumber: Double { Double(description) ?? NSDecimalNumber(decimal: self).doubleValue }
 }

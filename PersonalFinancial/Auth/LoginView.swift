@@ -36,8 +36,8 @@ struct LoginView: View {
                     field("Email or username", error: fieldErrors[.username]) {
                         TextField("you@example.com", text: $username)
                             .textContentType(.username)
-                            .keyboardType(.emailAddress)
-                            .textInputAutocapitalization(.never)
+                            .keyboard(.email)
+                            .noAutocapitalization()
                             .autocorrectionDisabled()
                             .focused($focus, equals: .username)
                             .accessibilityIdentifier("login.username")
@@ -55,7 +55,7 @@ struct LoginView: View {
                                 }
                             }
                             .textContentType(.password)
-                            .textInputAutocapitalization(.never)
+                            .noAutocapitalization()
                             .autocorrectionDisabled()
                             .focused($focus, equals: .password)
                             .accessibilityIdentifier("login.password")
@@ -128,7 +128,7 @@ struct LoginView: View {
             content()
                 .padding(.horizontal, 14)
                 .frame(minHeight: 48)
-                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .background(Color.secondarySystemBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay {
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
                         .strokeBorder(error == nil ? Color.clear : Color.red.opacity(0.7))
