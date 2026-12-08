@@ -18,11 +18,11 @@ struct MonthSummaryView: View {
                 comparison
             }
 
-            HStack(alignment: .top) {
+            HStack(alignment: .top, spacing: 12) {
                 tile("Daily average", stats.dailyAverage.money(currency),
                      "over \(stats.elapsedDays) \(stats.elapsedDays == 1 ? "day" : "days")")
-                Divider()
                 if let top = stats.topCategory {
+                    Divider()
                     tile("Top category", top.category.label,
                          "\(top.total.money(currency)) · \(percent(top.total))")
                 }
@@ -56,10 +56,10 @@ struct MonthSummaryView: View {
     private func tile(_ title: String, _ value: String, _ detail: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title).font(.caption).foregroundStyle(.secondary)
-            Text(value).font(.headline).lineLimit(1).minimumScaleFactor(0.7)
+            Text(value).font(.headline).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
             Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.75)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
     }
 
     private func percent(_ value: Decimal) -> String {

@@ -57,6 +57,7 @@ struct NudgesView: View {
                                 )
                             }
                             .buttonStyle(.plain)
+                            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                         } else {
                             Button { showingGoalEditor = true } label: {
                                 kpiCard(
@@ -68,29 +69,41 @@ struct NudgesView: View {
                                 )
                             }
                             .buttonStyle(.plain)
+                            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                         }
                     }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity)
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
                 }
 
                 if let goal = dashboard.goal {
                     Section {
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack {
-                                Text(goal.goalName).font(.headline)
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack(alignment: .center) {
+                                Text(goal.goalName)
+                                    .font(.headline)
                                 Spacer()
-                                Text("\(goal.progressPct)%").font(.subheadline.weight(.semibold)).foregroundStyle(Color.brand)
+                                Text("\(goal.progressPct)%")
+                                    .font(.caption.weight(.semibold))
+                                    .monospacedDigit()
+                                    .foregroundStyle(Color.brand)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3)
+                                    .background(Color.brand.opacity(0.12), in: Capsule())
                             }
-                            ProgressView(value: Double(goal.progressPct), total: 100)
+                            ProgressView(value: min(max(Double(goal.progressPct), 0), 100), total: 100)
                                 .tint(.brand)
                             HStack {
                                 Text("\(goal.currentAmount.money(goal.currency)) of \(goal.targetAmount.money(goal.currency))")
                                     .font(.caption)
+                                    .monospacedDigit()
                                     .foregroundStyle(.secondary)
                                 Spacer()
                                 Button("Edit") { showingGoalEditor = true }
                                     .font(.caption.weight(.semibold))
+                                    .foregroundStyle(Color.brand)
                             }
                         }
                         .padding(.vertical, 4)
@@ -102,15 +115,31 @@ struct NudgesView: View {
                     Section("Peak vulnerability window") {
                         LabeledContent("Target day", value: window.criticalDay)
                         LabeledContent("Impulsive category", value: window.criticalCategory.label)
-                        LabeledContent("Peak hour", value: String(format: "%02d:00", window.criticalHour))
-                        LabeledContent("Vulnerability score", value: "\(Int((window.vulnerabilityScore * 100).rounded())) / 100")
-                        LabeledContent("Est. savings / run", value: window.estimatedSaved.money(window.currency))
+                        LabeledContent("Peak hour") {
+                            Text(String(format: "%02d:00", window.criticalHour))
+                                .monospacedDigit()
+                        }
+                        LabeledContent("Vulnerability score") {
+                            Text("\(Int((window.vulnerabilityScore * 100).rounded())) / 100")
+                                .monospacedDigit()
+                        }
+                        LabeledContent("Est. savings / run") {
+                            Text(window.estimatedSaved.money(window.currency))
+                                .monospacedDigit()
+                                .fontWeight(.semibold)
+                                .foregroundStyle(Color.brand)
+                        }
                     }
 
                     Section("Preventive alert") {
                         VStack(alignment: .leading, spacing: 10) {
-                            Label("Trigger: \(window.triggerTime.displaySchedule) (30m prior)", systemImage: "alarm.fill")
-                                .font(.subheadline.weight(.semibold))
+                            Label {
+                                Text("Trigger: \(window.triggerTime.displaySchedule) (30m prior)")
+                                    .font(.subheadline.weight(.semibold))
+                            } icon: {
+                                Image(systemName: "alarm.fill")
+                                    .foregroundStyle(Color.brandSky)
+                            }
                             Text("“\(window.message)”")
                                 .font(.subheadline)
                                 .italic()
@@ -137,6 +166,7 @@ struct NudgesView: View {
                                             .font(.subheadline.monospacedDigit())
                                         Text("Score \(Int((cluster.vulnerabilityScore * 100).rounded()))")
                                             .font(.caption2.weight(.semibold))
+                                            .monospacedDigit()
                                             .foregroundStyle(.orange)
                                     }
                                 }
@@ -145,11 +175,37 @@ struct NudgesView: View {
                     }
                 } else {
                     Section {
-                        ContentUnavailableView {
-                            Label("Predictive engine idle", systemImage: "sparkles")
-                        } description: {
+                        VStack(spacing: 12) {
+                            Image(systemName: "sparkles")
+                                .font(.system(size: 26, weight: .medium))
+                                .foregroundStyle(.brandGradient)
+                                .frame(width: 56, height: 56)
+                                .background(Color.brandSky.opacity(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+
+                            Text("Predictive engine idle")
+                                .font(.headline)
+                                .foregroundStyle(.primary)
+                                .multilineTextAlignment(.center)
+
                             Text("Once you have at least 5 expenses logged in the last 90 days, tap below to detect your highest-risk spending window and arm a weekly nudge.")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
+                        .padding(.horizontal, 24)
+                        .padding(.vertical, 28)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .background(
+                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .fill(cardSurface)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [5, 5]))
+                                .foregroundStyle(.secondary.opacity(0.28))
+                        )
+                        .listRowInsets(EdgeInsets())
                         .listRowBackground(Color.clear)
                     }
                 }
@@ -164,12 +220,10 @@ struct NudgesView: View {
                 }
             } else if model.isLoading {
                 Section {
-                    HStack {
-                        Spacer()
-                        ProgressView("Loading behavioral nudges…")
-                        Spacer()
-                    }
-                    .listRowBackground(Color.clear)
+                    ProgressView("Loading behavioral nudges…")
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .padding(.vertical, 24)
+                        .listRowBackground(Color.clear)
                 }
             }
         }
@@ -280,30 +334,56 @@ struct NudgesView: View {
         return nil
     }
 
+    private var cardSurface: Color {
+        #if os(iOS)
+        Color(.secondarySystemGroupedBackground)
+        #else
+        Color(.controlBackgroundColor)
+        #endif
+    }
+
     private func kpiCard(title: String, value: String, subtitle: String, symbol: String, accent: Color) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
                 Text(title.uppercased())
                     .font(.caption2.weight(.semibold))
+                    .tracking(0.4)
                     .foregroundStyle(.secondary)
-                Spacer()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                Spacer(minLength: 4)
                 Image(systemName: symbol)
-                    .font(.caption)
+                    .font(.caption.weight(.semibold))
                     .foregroundStyle(accent)
+                    .frame(width: 26, height: 26)
+                    .background(accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
-            Text(value)
-                .font(.title3.weight(.bold).monospacedDigit())
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-            Text(subtitle)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(value)
+                    .font(.system(.title3, design: .rounded, weight: .bold))
+                    .monospacedDigit()
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .contentTransition(.numericText())
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+            }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
-        .background(Color.secondarySystemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(cardSurface)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(accent.opacity(0.2), lineWidth: 1)
+        )
     }
 
     @ViewBuilder

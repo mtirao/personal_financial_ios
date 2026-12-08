@@ -10,6 +10,7 @@ struct OverviewView: View {
     @State private var creatingKind: AssetKind?
 
     var body: some View {
+        
         List {
             Section {
                 VStack(alignment: .leading, spacing: 10) {
@@ -21,7 +22,7 @@ struct OverviewView: View {
                 .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
                 .listRowBackground(Color.clear)
             }
-
+            
             if let message = model.loadError, model.summary == nil {
                 Section {
                     Label(message, systemImage: "exclamationmark.triangle")
@@ -44,7 +45,7 @@ struct OverviewView: View {
                                 }
                                 .buttonStyle(.borderedProminent)
                                 .tint(.brand)
-
+                                
                                 Button {
                                     coordinator.requireInvestorProfile(session: session) { creatingKind = .liability }
                                 } label: {
@@ -53,6 +54,11 @@ struct OverviewView: View {
                                 .buttonStyle(.bordered)
                             }
                         }
+                        .frame(maxWidth: .infinity)
+                        .containerRelativeFrame(.vertical) { length, _ in
+                            max(length - 120, 280)
+                        }
+                        .listRowInsets(EdgeInsets())
                         .listRowBackground(Color.clear)
                     }
                 } else {
@@ -62,7 +68,7 @@ struct OverviewView: View {
                                 .foregroundStyle(.red)
                         }
                     }
-
+                    
                     if !summary.missingRates.isEmpty {
                         Section {
                             Label {
@@ -74,7 +80,7 @@ struct OverviewView: View {
                             .foregroundStyle(.orange)
                         }
                     }
-
+                    
                     netWorthSection(summary)
                     totalsSection(summary)
                     breakdownSection(
@@ -95,7 +101,7 @@ struct OverviewView: View {
                         emptyCTA: "Add debts",
                         targetSection: .debts
                     )
-
+                    
                     Section {
                         Label("Totals in \(summary.currency), converted with \(summary.fx.source) from \(summary.fx.asOf.mediumDate). Past values use today’s rates.", systemImage: "info.circle")
                             .font(.footnote)
@@ -184,6 +190,7 @@ struct OverviewView: View {
                             Text(r.label).tag(r)
                         }
                     }
+                    .labelsHidden()
                     .pickerStyle(.segmented)
                     .frame(width: 150)
                 }

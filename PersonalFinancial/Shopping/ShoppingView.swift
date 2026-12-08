@@ -46,7 +46,7 @@ struct ShoppingView: View {
                 }
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
-            }
+            }.padding(.vertical, 8)
 
             if let error = model.loadError {
                 Section {
@@ -124,6 +124,11 @@ struct ShoppingView: View {
                 }
                 .listRowBackground(Color.clear)
             }
+            .frame(maxWidth: .infinity)
+            .containerRelativeFrame(.vertical) { length, _ in
+                max(length - 120, 280)
+            }
+            .listRowInsets(EdgeInsets())
         } else {
             if !openLists.isEmpty {
                 Section("Active") {
@@ -195,6 +200,8 @@ struct ShoppingView: View {
                 }
                 .listRowBackground(Color.clear)
             }
+            .frame(maxWidth: .infinity, alignment: .center)
+            .listRowInsets(EdgeInsets())
         } else {
             Section("Saved stores (\(model.stores.count))") {
                 ForEach(model.stores) { store in
@@ -227,6 +234,8 @@ struct ShoppingView: View {
                     }
                     .buttonStyle(.plain)
                 }
+                .frame(maxWidth: .infinity, alignment: .center)
+                .listRowInsets(EdgeInsets())
             }
         }
     }
@@ -262,6 +271,9 @@ struct ShoppingView: View {
                 }
                 .listRowBackground(Color.clear)
             }
+            .frame(maxWidth: .infinity, alignment: .center)
+            .listRowInsets(EdgeInsets())
+            
         } else {
             Section("Products (\(filtered.count))") {
                 ForEach(filtered) { product in
@@ -293,6 +305,8 @@ struct ShoppingView: View {
                     }
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .center)
+            .listRowInsets(EdgeInsets())
         }
     }
 }

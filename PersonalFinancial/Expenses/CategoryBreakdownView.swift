@@ -12,13 +12,24 @@ struct CategoryBreakdownView: View {
             HStack(spacing: 12) {
                 CategoryIcon(category: row.category)
                 VStack(alignment: .leading, spacing: 6) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(row.category.label).font(.subheadline.weight(.medium))
-                        Text("\(row.count)").font(.caption).foregroundStyle(.tertiary)
-                        Spacer()
-                        Text(row.total.money(currency)).font(.subheadline).monospacedDigit()
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(row.category.label)
+                            .font(.subheadline.weight(.medium))
+                            .lineLimit(1)
+                        Text("\(row.count)")
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                        Spacer(minLength: 4)
+                        Text(row.total.money(currency))
+                            .font(.subheadline)
+                            .monospacedDigit()
+                            .lineLimit(1)
                         Text(share.formatted(.percent.precision(.fractionLength(0))))
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption)
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                             .frame(width: 38, alignment: .trailing)
                     }
                     GeometryReader { proxy in
@@ -30,7 +41,8 @@ struct CategoryBreakdownView: View {
                     .frame(height: 6)
                 }
             }
-            .padding(.vertical, 2)
+            .padding(.vertical, 4)
+            .listRowSeparator(.hidden)
             .accessibilityElement(children: .combine)
         }
     }

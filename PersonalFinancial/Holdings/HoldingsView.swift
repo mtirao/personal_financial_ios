@@ -58,6 +58,11 @@ struct HoldingsView: View {
                     }
                     .listRowBackground(Color.clear)
                 }
+                .frame(maxWidth: .infinity)
+                .containerRelativeFrame(.vertical) { length, _ in
+                    max(length - 120, 280)
+                }
+                .listRowInsets(EdgeInsets())
             } else {
                 if let message = model.loadError {
                     Section {

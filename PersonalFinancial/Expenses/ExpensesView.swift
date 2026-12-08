@@ -30,58 +30,47 @@ struct ExpensesView: View {
                     MonthSwitcher(model: model)
                     #if os(iOS)
                     if horizontalSizeClass == .compact {
-                        NavigationLink {
-                            ShoppingView(model: shoppingModel)
-                        } label: {
-                            HStack(spacing: 8) {
-                                Image(systemName: "cart.fill")
-                                    .foregroundStyle(Color.brand)
-                                Text("Shopping lists, stores & price compare")
-                                    .font(.subheadline.weight(.medium))
-                                    .foregroundStyle(.primary)
-                                Spacer()
-                                Image(systemName: "chevron.right")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(.secondary)
+                        VStack(spacing: 8) {
+                            NavigationLink {
+                                ShoppingView(model: shoppingModel)
+                            } label: {
+                                quickLinkRow(
+                                    title: "Shopping lists, stores & price compare",
+                                    subtitle: nil,
+                                    symbol: "cart.fill",
+                                    accent: .brand
+                                )
                             }
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 10)
-                            .background(Color.secondarySystemBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        }
-                        .buttonStyle(.plain)
+                            .buttonStyle(.plain)
+                            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
 
-                        NavigationLink {
-                            NudgesView(model: nudgesModel)
-                        } label: {
-                            HStack(spacing: 8) {
-                                Image(systemName: "bell.badge.fill")
-                                    .foregroundStyle(Color.brandSky)
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text("Behavioral nudges & savings goal")
-                                        .font(.subheadline.weight(.medium))
-                                        .foregroundStyle(.primary)
+                            NavigationLink {
+                                NudgesView(model: nudgesModel)
+                            } label: {
+                                let rescuedSubtitle: String? = {
                                     if let stats = nudgesModel.dashboard?.stats, stats.rescuedCashTotal > 0 {
-                                        Text("Rescued \(stats.rescuedCashTotal.money(stats.currency))")
-                                            .font(.caption)
-                                            .foregroundStyle(Color.brand)
+                                        return "Rescued \(stats.rescuedCashTotal.money(stats.currency))"
                                     }
-                                }
-                                Spacer()
-                                Image(systemName: "chevron.right")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(.secondary)
+                                    return nil
+                                }()
+                                quickLinkRow(
+                                    title: "Behavioral nudges & savings goal",
+                                    subtitle: rescuedSubtitle,
+                                    symbol: "bell.badge.fill",
+                                    accent: .brandSky
+                                )
                             }
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 10)
-                            .background(Color.secondarySystemBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .buttonStyle(.plain)
+                            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                         }
-                        .buttonStyle(.plain)
                     }
                     #endif
                     InvestorProfileBanner()
                 }
+                .frame(maxWidth: .infinity)
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
             }
 
                 if !sync.isOnline || model.isOffline || session.isOfflineSession {
@@ -128,7 +117,11 @@ struct ExpensesView: View {
                             } description: {
                                 Text("Your expenses will appear when you’re back online. You can still add new ones — they’re saved on this iPhone.")
                             }
+                            .frame(maxWidth: .infinity, alignment: .center)
+                            .padding(.vertical, 28)
+                            .listRowInsets(EdgeInsets())
                             .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
                         }
                     } else if stats.expenses.isEmpty {
                         Section {
@@ -137,7 +130,11 @@ struct ExpensesView: View {
                             } description: {
                                 Text("Log what you spend — supermarket, transport, going out, the gym — and see where your money goes each month.")
                             }
+                            .frame(maxWidth: .infinity, alignment: .center)
+                            .padding(.vertical, 28)
+                            .listRowInsets(EdgeInsets())
                             .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
                         }
                     } else {
                         Section { MonthSummaryView(stats: stats, currency: model.baseCurrency) }
@@ -158,6 +155,7 @@ struct ExpensesView: View {
                                         ExpenseRow(expense: expense, fx: model.fx, pending: sync.pendingItem(forExpenseId: expense.id))
                                     }
                                     .buttonStyle(.plain)
+                                    .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] + 52 }
                                     .swipeActions {
                                         Button("Delete", systemImage: "trash", role: .destructive) { pendingDelete = expense }
                                         if let listId = expense.shoppingListId {
@@ -189,12 +187,23 @@ struct ExpensesView: View {
                     }
                 } else if model.loadError == nil {
                     Section {
-                        ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear)
+                        ProgressView()
+                            .frame(maxWidth: .infinity, alignment: .center)
+                            .padding(.vertical, 24)
+                            .listRowInsets(EdgeInsets())
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
                     }
                 }
 
                 // room so the floating button never covers the last row
-                Color.clear.frame(height: 72).listRowBackground(Color.clear)
+                Section {
+                    Color.clear
+                        .frame(height: 64)
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                }
             }
             .insetGroupedList()
             .navigationTitle("Expenses")
@@ -285,6 +294,54 @@ struct ExpensesView: View {
         Binding(get: { actionError != nil }, set: { if !$0 { actionError = nil } })
     }
 
+    #if os(iOS)
+    private func quickLinkRow(
+        title: String,
+        subtitle: String?,
+        symbol: String,
+        accent: Color
+    ) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(accent)
+                .frame(width: 32, height: 32)
+                .background(accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(Color.brand)
+                        .lineLimit(1)
+                }
+            }
+
+            Spacer(minLength: 8)
+
+            Image(systemName: "chevron.right")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.tertiary)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color(.secondarySystemGroupedBackground))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.06), lineWidth: 1)
+        )
+    }
+    #endif
+
     private func delete(_ expense: Expense) {
         Task {
             do { try await model.delete(expense) } catch {
@@ -303,32 +360,37 @@ struct MonthSwitcher: View {
     let model: ExpensesModel
 
     var body: some View {
-        HStack(spacing: 12) {
-            Button { Task { await model.show(model.month.adding(-1)) } } label: {
-                Image(systemName: "chevron.left").frame(width: 36, height: 36)
-            }
-            .accessibilityLabel("Previous month")
+        VStack(spacing: 6) {
+            HStack(spacing: 12) {
+                Button { Task { await model.show(model.month.adding(-1)) } } label: {
+                    Image(systemName: "chevron.left")
+                        .frame(width: 36, height: 36)
+                }
+                .accessibilityLabel("Previous month")
 
-            Text(model.month.title)
-                .font(.title3.weight(.semibold))
-                .frame(maxWidth: .infinity)
-                .contentTransition(.numericText())
+                Text(model.month.title)
+                    .font(.title3.weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                    .frame(maxWidth: .infinity)
+                    .contentTransition(.numericText())
 
-            Button { Task { await model.show(model.month.adding(1)) } } label: {
-                Image(systemName: "chevron.right").frame(width: 36, height: 36)
+                Button { Task { await model.show(model.month.adding(1)) } } label: {
+                    Image(systemName: "chevron.right")
+                        .frame(width: 36, height: 36)
+                }
+                .disabled(model.isCurrentMonth)
+                .accessibilityLabel("Next month")
             }
-            .disabled(model.isCurrentMonth)
-            .accessibilityLabel("Next month")
-        }
-        .buttonStyle(.bordered)
-        .buttonBorderShape(.roundedRectangle(radius: 10))
-        .overlay(alignment: .bottom) {
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.roundedRectangle(radius: 10))
+
             if !model.isCurrentMonth {
                 Button("This month") { Task { await model.show(Month.current()) } }
                     .font(.caption.weight(.semibold))
-                    .offset(y: 22)
+                    .foregroundStyle(Color.brand)
             }
         }
-        .padding(.bottom, model.isCurrentMonth ? 0 : 18)
+        .frame(maxWidth: .infinity)
     }
 }

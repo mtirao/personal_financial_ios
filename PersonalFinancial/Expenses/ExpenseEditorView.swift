@@ -98,7 +98,6 @@ struct ExpenseEditorView: View {
 
     private var categoryGrid: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Category").font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
             LazyVGrid(columns: columns, spacing: 8) {
                 ForEach(ExpenseCategory.allCases) { category in
                     let selected = draft.category == category
@@ -128,21 +127,89 @@ struct ExpenseEditorView: View {
     }
 
     private var detailsFields: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 4) {
-                DatePicker("Date", selection: $draft.date, in: ...Date(), displayedComponents: .date)
-                    .font(.subheadline.weight(.medium))
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 6) {
+                VStack(spacing: 0) {
+                    HStack(spacing: 12) {
+                        detailRowLabel("Date", systemImage: "calendar")
+                        Spacer()
+                        DatePicker(
+                            "Date",
+                            selection: $draft.date,
+                            in: ...Date(),
+                            displayedComponents: .date
+                        )
+                        .labelsHidden()
+                        .datePickerStyle(.compact)
+                        .tint(.brand)
+                    }
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 48)
+
+                    Divider()
+                        .padding(.leading, 44)
+
+                    HStack(spacing: 8) {
+                        detailRowLabel("Time", systemImage: "clock")
+                        Spacer()
+                        if draft.includeTime {
+                            DatePicker(
+                                "Time",
+                                selection: $draft.time,
+                                displayedComponents: .hourAndMinute
+                            )
+                            .labelsHidden()
+                            .datePickerStyle(.compact)
+                            .tint(.brand)
+                            .transition(.opacity.combined(with: .scale(scale: 0.95)))
+
+                            Button {
+                                withAnimation(.snappy(duration: 0.2)) {
+                                    draft.includeTime = false
+                                }
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .font(.system(size: 18))
+                                    .foregroundStyle(.tertiary)
+                                    .frame(width: 28, height: 28)
+                                    .contentShape(Circle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Remove time")
+                        } else {
+                            Button {
+                                withAnimation(.snappy(duration: 0.2)) {
+                                    draft.includeTime = true
+                                }
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Image(systemName: "plus")
+                                        .font(.caption.weight(.semibold))
+                                    Text("Add time")
+                                        .font(.subheadline.weight(.medium))
+                                }
+                                .foregroundStyle(Color.brand)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background(Color.brand.opacity(0.12), in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            .transition(.opacity.combined(with: .scale(scale: 0.95)))
+                        }
+                    }
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 48)
+                }
+                .background(Color.secondarySystemBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(errors[.date] == nil ? Color.clear : Color.red.opacity(0.65), lineWidth: 1)
+                }
+                .onChange(of: draft.date) { _, _ in errors[.date] = nil }
+
                 if let error = errors[.date] { fieldError(error) }
             }
-            VStack(alignment: .leading, spacing: 6) {
-                Toggle("Include time of day", isOn: $draft.includeTime)
-                    .font(.subheadline.weight(.medium))
-                    .tint(.brand)
-                if draft.includeTime {
-                    DatePicker("Time", selection: $draft.time, displayedComponents: .hourAndMinute)
-                        .font(.subheadline)
-                }
-            }
+
             VStack(alignment: .leading, spacing: 6) {
                 TextField("Description (optional) — e.g. Weekly groceries", text: $draft.description)
                     .padding(.horizontal, 14)
@@ -154,6 +221,19 @@ struct ExpenseEditorView: View {
                 if let error = errors[.description] { fieldError(error) }
             }
         }
+    }
+
+    private func detailRowLabel(_ title: String, systemImage: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: systemImage)
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(.secondary)
+                .frame(width: 20, alignment: .center)
+            Text(title)
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(.primary)
+        }
+        .accessibilityHidden(true)
     }
 
     private var deleteButton: some View {
